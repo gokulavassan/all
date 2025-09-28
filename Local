@@ -1,0 +1,67 @@
+import React, { useEffect, useState } from "react";
+import { Table, Button, Modal, Form, Input, message, Space } from "antd";
+import axios from "axios";
+
+interface TaskExecution { startTime: string; endTime: string; output: string; }
+interface Task { id: string; name: string; owner: string; command: string; taskExecutions: TaskExecution[]; }
+
+const App: React.FC = () => {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [form] = Form.useForm();
+
+  const fetchTasks = async () => {
+    try { setLoading(true); const res = await axios.get<Task[]>("/tasks"); setTasks(res.data); }
+    catch { message.error("Failed to fetch tasks"); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetchTasks(); }, []);
+
+  const handleCreate = async () => {
+    try { const values = await form.validateFields(); await axios.put("/tasks", values); message.success("Task created!"); setIsModalOpen(false); form.resetFields(); fetchTasks(); }
+    catch { message.error("Failed to create task"); }
+  };
+
+  const handleDelete = async (id: string) => {
+    try { await axios.delete(`/tasks/${id}`); message.success("Task deleted!"); fetchTasks(); }
+    catch { message.error("Failed to delete task"); }
+  };
+
+  const handleRun = async (id: string) => {
+    try { await axios.put(`/tasks/${id}/execute`); message.success("Task executed!"); fetchTasks(); }
+    catch { message.error("Failed to run task"); }
+  };
+
+  const columns = [
+    { title: "ID", dataIndex: "id", key: "id" },
+    { title: "Name", dataIndex: "name", key: "name" },
+    { title: "Owner", dataIndex: "owner", key: "owner" },
+    { title: "Command", dataIndex: "command", key: "command" },
+    { title: "Actions", key: "actions", render: (_: any, record: Task) => (
+        <Space>
+          <Button type="primary" onClick={() => handleRun(record.id)}>Run</Button>
+          <Button danger onClick={() => handleDelete(record.id)}>Delete</Button>
+        </Space>
+      ) }
+  ];
+
+  return (
+    <div style={{ padding: 20 }}>
+      <h1>Task Manager</h1>
+      <Button type="primary" onClick={() => setIsModalOpen(true)}>Create Task</Button>
+      <Table dataSource={tasks} columns={columns} rowKey="id" loading={loading} expandable={{ expandedRowRender: (task) => (<ul>{task.taskExecutions.map((exec, i) => (<li key={i}><strong>{exec.startTime}</strong> → {exec.endTime} : {exec.output}</li>))}</ul>) }} style={{ marginTop: 20 }} />
+      <Modal title="Create Task" open={isModalOpen} onOk={handleCreate} onCancel={() => setIsModalOpen(false)}>
+        <Form form={form} layout="vertical">
+          <Form.Item name="id" label="Task ID" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="name" label="Task Name" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="owner" label="Owner" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="command" label="Command" rules={[{ required: true }]}><Input /></Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  );
+};
+
+export default App;
